@@ -4,12 +4,16 @@ const askAIButton = document.getElementById("askAIButton");
 const aiAnswer = document.getElementById("aiAnswer");
 const searchMessage = document.getElementById("searchMessage");
 const categoryButtons = document.querySelectorAll(".categories button");
-const searchBox = document.querySelector(".search-box");
 
 let currentCategory = "AI Search";
 let chatHistory = [];
 
-// பழைய சாட் ஹிஸ்டரியை பிரவுசரிலிருந்து எடுத்தல்
+function setStatusMessage(msg) {
+    if (searchMessage) {
+        searchMessage.textContent = msg;
+    }
+}
+
 function loadChatHistory() {
     try {
         const saved = localStorage.getItem("truthScopeChatHistory");
@@ -21,17 +25,17 @@ function loadChatHistory() {
     }
 }
 
-// சாட் ஹிஸ்டரியை சேமித்தல்
 function saveChatHistory() {
     try {
         localStorage.setItem("truthScopeChatHistory", JSON.stringify(chatHistory));
     } catch (e) {
-        // file:// முறையில் சேமிப்பு அனுமதி இல்லாவிட்டால் தவிர்க்கும்
+        // Ignore storage errors
     }
 }
 
-// 🗑️ Clear Chat பட்டனை Ask AI பட்டனுக்குப் பக்கத்தில் உருவாக்குதல்
 function setupClearChatButton() {
+    if (!askAIButton || !askAIButton.parentNode) return;
+
     const clearBtn = document.createElement("button");
     clearBtn.type = "button";
     clearBtn.id = "clearChatBtn";
@@ -49,14 +53,15 @@ function setupClearChatButton() {
         chatHistory = [];
         saveChatHistory();
         renderChatHistory();
-        searchMessage.textContent = "🗑️ பழைய உரையாடல்கள் அழிக்கப்பட்டன.";
+        setStatusMessage("🗑️ பழைய உரையாடல்கள் அழிக்கப்பட்டன.");
     });
 
     askAIButton.parentNode.insertBefore(clearBtn, askAIButton.nextSibling);
 }
 
-// 🎤 Voice Search பட்டனை Search Box-க்குள் தானாக உருவாக்குதல்
 function setupVoiceSearch() {
+    if (!searchButton || !searchButton.parentNode) return;
+
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
     const micBtn = document.createElement("button");
@@ -72,11 +77,11 @@ function setupVoiceSearch() {
     micBtn.style.fontSize = "18px";
     micBtn.style.cursor = "pointer";
 
-    searchBox.insertBefore(micBtn, searchButton);
+    searchButton.parentNode.insertBefore(micBtn, searchButton);
 
     if (!SpeechRecognition) {
         micBtn.addEventListener("click", () => {
-            searchMessage.textContent = "உங்கள் பிரவுசர் Voice Search-ஐ ஆதரிக்கவில்லை. Google Chrome பயன்படுத்தவும்.";
+            setStatusMessage("உங்கள் பிரவுசர் Voice Search-ஐ ஆதரிக்கவில்லை. Google Chrome பயன்படுத்தவும்.");
         });
         return;
     }
@@ -89,7 +94,7 @@ function setupVoiceSearch() {
         try {
             recognition.start();
             micBtn.textContent = "🔴";
-            searchMessage.textContent = "🎤 கேட்கிறது... இப்போது பேசுங்கள் (Listening...)";
+            setStatusMessage("🎤 கேட்கிறது... இப்போது பேசுங்கள் (Listening...)");
         } catch (err) {
             recognition.stop();
         }
@@ -99,13 +104,13 @@ function setupVoiceSearch() {
         const spokenText = event.results[0][0].transcript;
         searchInput.value = spokenText;
         micBtn.textContent = "🎤";
-        searchMessage.textContent = `🗣️ நீங்கள் கேட்டது: "${spokenText}"`;
+        setStatusMessage(`🗣️ நீங்கள் கேட்டது: "${spokenText}"`);
         handleMainSearch();
     };
 
     recognition.onerror = () => {
         micBtn.textContent = "🎤";
-        searchMessage.textContent = "குரல் தெளிவாகக் கேட்கவில்லை அல்லது மைக் அனுமதி மறுக்கப்பட்டது. மீண்டும் முயற்சிக்கவும்.";
+        setStatusMessage("குரல் தெளிவாகக் கேட்கவில்லை அல்லது மைக் அனுமதி மறுக்கப்பட்டது. மீண்டும் முயற்சிக்கவும்.");
     };
 
     recognition.onend = () => {
@@ -113,9 +118,8 @@ function setupVoiceSearch() {
     };
 }
 
-// AI பதிலில் உள்ள ** மற்றும் * குறியீடுகளை அழகான Bold & Bullet Points ஆக மாற்றும்
 function formatAIAnswer(text) {
-    let safeText = text
+    let safeText = String(text)
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;");
@@ -129,7 +133,6 @@ function formatAIAnswer(text) {
     return safeText;
 }
 
-// ஒரு தனி மெசேஜ் பாக்ஸை (User அல்லது AI) உருவாக்கும்
 function createMessageBubble(role, text, isTemp = false) {
     const bubble = document.createElement("div");
     bubble.style.maxWidth = "85%";
@@ -207,8 +210,8 @@ function createMessageBubble(role, text, isTemp = false) {
     return bubble;
 }
 
-// முழு சாட் ஹிஸ்டரியையும் திரையில் காட்டும்
 function renderChatHistory() {
+    if (!aiAnswer) return;
     aiAnswer.innerHTML = "";
 
     if (chatHistory.length === 0) {
@@ -229,30 +232,28 @@ function renderChatHistory() {
         aiAnswer.appendChild(createMessageBubble(item.role, item.text));
     });
 
-    // புதிய பதிலுக்குத் தானாக கீழே ஸ்க்ரோல் ஆகும்
     aiAnswer.scrollTop = aiAnswer.scrollHeight;
 }
 
 async function getAIAnswer() {
-    const question = searchInput.value.trim();
+    const question = searchInput ? searchInput.value.trim() : "";
 
     if (!question) {
-        searchMessage.textContent = "தயவுசெய்து மேலே உள்ள பெட்டியில் ஒரு கேள்வியை டைப் செய்யவும்.";
+        setStatusMessage("தயவுசெய்து மேலே உள்ள பெட்டியில் ஒரு கேள்வியை டைப் செய்யவும்.");
         return;
     }
 
-    // பயனரின் கேள்வியை உடனே சாட்டில் சேர்த்தல்
     chatHistory.push({ role: "user", text: question });
     saveChatHistory();
     renderChatHistory();
 
-    // "Thinking..." தற்காலிகப் பெட்டியைக் காட்டுதல்
     const thinkingBubble = createMessageBubble("ai", "AI சிந்திக்கிறது... காத்திருக்கவும் (Thinking...) ⏳", true);
     aiAnswer.appendChild(thinkingBubble);
     aiAnswer.scrollTop = aiAnswer.scrollHeight;
 
-    try const apiUrl = window.location.protocol === "file:" ? "http://127.0.0.1:5000/ask" : "/ask";
-const response = await fetch(apiUrl, {
+    try {
+        const apiUrl = window.location.protocol === "file:" ? "http://127.0.0.1:5000/ask" : "/ask";
+        const response = await fetch(apiUrl, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json"
@@ -260,15 +261,19 @@ const response = await fetch(apiUrl, {
             body: JSON.stringify({ question: question })
         });
 
+        if (!response.ok) {
+            throw new Error(`Server Error: ${response.status}`);
+        }
+
         const data = await response.json();
-        chatHistory.push({ role: "ai", text: data.answer });
+        chatHistory.push({ role: "ai", text: data.answer || "பதில் கிடைக்கவில்லை." });
         saveChatHistory();
         renderChatHistory();
     } catch (error) {
         thinkingBubble.remove();
         const errorBubble = createMessageBubble(
             "ai",
-            "சர்வர் இணைக்கப்படவில்லை! VS Code Terminal-ல் 'py app.py' ஓடுகிறதா எனப் பார்க்கவும்.",
+            `சர்வர் இணைப்பில் பிழை: ${error.message}`,
             true
         );
         aiAnswer.appendChild(errorBubble);
@@ -281,26 +286,26 @@ function runCategorySearch(category, query) {
 
     if (category.includes("Web")) {
         window.open(`https://www.google.com/search?q=${encodedQuery}`, "_blank");
-        searchMessage.textContent = `🌐 "${query}" என்பதற்கான Web தேடல் புதிய பக்கத்தில் திறக்கப்பட்டது.`;
+        setStatusMessage(`🌐 "${query}" என்பதற்கான Web தேடல் புதிய பக்கத்தில் திறக்கப்பட்டது.`);
     } else if (category.includes("News")) {
         window.open(`https://news.google.com/search?q=${encodedQuery}`, "_blank");
-        searchMessage.textContent = `📰 "${query}" என்பதற்கான செய்திகள் புதிய பக்கத்தில் திறக்கப்பட்டது.`;
+        setStatusMessage(`📰 "${query}" என்பதற்கான செய்திகள் புதிய பக்கத்தில் திறக்கப்பட்டது.`);
     } else if (category.includes("Images")) {
         window.open(`https://www.google.com/search?tbm=isch&q=${encodedQuery}`, "_blank");
-        searchMessage.textContent = `🖼️ "${query}" என்பதற்கான படங்கள் புதிய பக்கத்தில் திறக்கப்பட்டது.`;
+        setStatusMessage(`🖼️ "${query}" என்பதற்கான படங்கள் புதிய பக்கத்தில் திறக்கப்பட்டது.`);
     } else if (category.includes("Videos")) {
         window.open(`https://www.youtube.com/results?search_query=${encodedQuery}`, "_blank");
-        searchMessage.textContent = `🎬 "${query}" என்பதற்கான வீடியோக்கள் YouTube-ல் திறக்கப்பட்டது.`;
+        setStatusMessage(`🎬 "${query}" என்பதற்கான வீடியோக்கள் YouTube-ல் திறக்கப்பட்டது.`);
     } else {
-        searchMessage.textContent = "🤖 AI Search மூலம் பதில் தேடப்படுகிறது...";
+        setStatusMessage("🤖 AI Search மூலம் பதில் தேடப்படுகிறது...");
         getAIAnswer();
     }
 }
 
 function handleMainSearch() {
-    const query = searchInput.value.trim();
+    const query = searchInput ? searchInput.value.trim() : "";
     if (!query) {
-        searchMessage.textContent = "தயவுசெய்து தேட வேண்டியதை மேலே டைப் செய்யவும்.";
+        setStatusMessage("தயவுசெய்து தேட வேண்டியதை மேலே டைப் செய்யவும்.");
         return;
     }
     runCategorySearch(currentCategory, query);
@@ -313,29 +318,34 @@ categoryButtons.forEach((button) => {
         categoryButtons.forEach((btn) => (btn.style.outline = "none"));
         button.style.outline = "2px solid #00d2ff";
 
-        const query = searchInput.value.trim();
+        const query = searchInput ? searchInput.value.trim() : "";
         if (query) {
             runCategorySearch(currentCategory, query);
         } else {
-            searchMessage.textContent = `${currentCategory} தேர்ந்தெடுக்கப்பட்டது. மேலே டைப் செய்து Search அழுத்தவும்.`;
+            setStatusMessage(`${currentCategory} தேர்ந்தெடுக்கப்பட்டது. மேலே டைப் செய்து Search அழுத்தவும்.`);
         }
     });
 });
 
-askAIButton.addEventListener("click", () => {
-    searchMessage.textContent = "";
-    getAIAnswer();
-});
+if (askAIButton) {
+    askAIButton.addEventListener("click", () => {
+        setStatusMessage("");
+        getAIAnswer();
+    });
+}
 
-searchButton.addEventListener("click", handleMainSearch);
+if (searchButton) {
+    searchButton.addEventListener("click", handleMainSearch);
+}
 
-searchInput.addEventListener("keypress", function(event) {
-    if (event.key === "Enter") {
-        handleMainSearch();
-    }
-});
+if (searchInput) {
+    searchInput.addEventListener("keypress", function(event) {
+        if (event.key === "Enter") {
+            handleMainSearch();
+        }
+    });
+}
 
-// பக்கத்தைத் திறந்தவுடன் அனைத்தையும் செயல்படுத்துதல்
 setupVoiceSearch();
 setupClearChatButton();
 loadChatHistory();
